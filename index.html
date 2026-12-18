@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>moon & stars</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 75% 22%, #1b2845 0%, #0b1021 48%, #04060d 100%);
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    canvas#sky {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* Lớp cảnh quan & bóng người ở tiền cảnh */
+    .foreground {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: auto;
+      max-height: 46vh;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    /* Nhịp thở rất nhẹ cho bóng người */
+    .person {
+      transform-box: fill-box;
+      transform-origin: bottom center;
+      animation: breathe 5.5s ease-in-out infinite;
+    }
+
+    @keyframes breathe {
+      0%, 100% { transform: scaleY(1); }
+      50% { transform: scaleY(1.018); }
+    }
+
+    .caption {
+      position: fixed;
+      left: 24px;
+      bottom: 20px;
+      color: rgba(235, 242, 255, 0.72);
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      pointer-events: none;
+      user-select: none;
+      z-index: 2;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="sky"></canvas>
+
+  <!-- Bóng đồi và người ngồi ôm gối ngẩng đầu ngắm sao -->
+  <svg class="foreground" viewBox="0 0 1440 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="hillGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#0b1120" />
+        <stop offset="100%" stop-color="#03050a" />
+      </linearGradient>
+      <linearGradient id="rimLight" x1="1" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="rgba(220, 232, 255, 0.45)" />
+        <stop offset="100%" stop-color="rgba(220, 232, 255, 0)" />
+      </linearGradient>
+    </defs>
+
+    <!-- Ngọn đồi phía xa -->
+    <path d="M0,335 Q280,260 620,315 T1440,280 L1440,420 L0,420 Z" fill="#070b16" opacity="0.85" />
+
+    <!-- Ngọn đồi chính nơi bóng người ngồi -->
+    <path d="M0,350 Q260,295 490,298 Q780,302 1080,348 T1440,330 L1440,420 L0,420 Z" fill="url(#hillGrad)" />
+
+    <!-- Bóng người ngồi ôm hai chân, nghiêng người nhìn lên phải (về phía mặt trăng) -->
+    <g class="person" transform="translate(460, 178)">
+      <!-- Viền ánh trăng nhẹ phía trước trán, mũi, đầu gối -->
+      <path
+        d="M52,20 C68,14 84,22 86,38 C87,44 83,49 78,52
+           C88,60 96,74 102,90 C110,94 118,104 116,116
+           C115,123 110,127 104,129"
+        fill="none"
+        stroke="url(#rimLight)"
+        stroke-width="2.4"
+        stroke-linecap="round"
+      />
+
+      <!-- Đầu (ngẩng nhẹ lên góc trên bên phải) -->
+      <g transform="rotate(-18 65 36)">
+        <ellipse cx="64" cy="36" rx="19" ry="21" fill="#04070e" />
+        <!-- Dáng mũi/cằm khi nhìn nghiêng ngẩng lên -->
+        <path d="M77,28 L86,35 L79,41 Z" fill="#04070e" />
+        <!-- Lọn tóc mềm phía sau gáy -->
+        <path d="M46,32 Q36,42 38,56 Q46,52 52,44 Z" fill="#04070e" />
+      </g>
+
+      <!-- Cổ & lưng khom nhẹ -->
+      <path
+        d="M56,50 C42,60 28,82 26,108 C24,120 30,128 42,130
+           L96,130 C108,128 114,120 112,110
+           C108,90 92,74 74,64 C70,58 68,52 66,48 Z"
+        fill="#04070e"
+      />
+
+      <!-- Hai đầu gối co lên & cẳng chân -->
+      <path
+        d="M72,72 C92,66 108,78 110,98 L108,126 C100,130 88,130 78,128 L66,104 Z"
+        fill="#04070e"
+      />
+
+      <!-- Cánh tay vòng ôm lấy hai chân -->
+      <path
+        d="M48,70 C60,72 82,82 96,94 C102,99 101,106 94,107
+           C82,107 62,98 46,86 Z"
+        fill="#04070e"
+      />
+
+      <!-- Đế giày/bàn chân nhỏ trên mặt đồi -->
+      <path d="M102,124 Q118,120 124,126 Q118,132 100,130 Z" fill="#04070e" />
+    </g>
+  </svg>
+
+  <div class="caption">Nhấp chuột hoặc chạm vào bầu trời để thả thêm sao băng</div>
+
+  <script>
+    const canvas = document.getElementById("sky");
+    const ctx = canvas.getContext("2d");
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let stars = [];
+    let shootingStars = [];
+    let lastSpawnTime = 0;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const starCount = Math.floor((width * height) / 6500);
+      stars = Array.from({ length: Math.max(60, starCount) }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height * 0.78,
+        radius: Math.random() * 1.6 + 0.4,
+        baseAlpha: Math.random() * 0.75 + 0.2,
+        twinkleSpeed: Math.random() * 0.003 + 0.001,
+        phase: Math.random() * Math.PI * 2
+      }));
+    }
+
+    function drawMoon(time) {
+      const moonX = width * 0.76;
+      const moonY = height * 0.23;
+      const moonRadius = Math.max(32, Math.min(width, height) * 0.075);
+
+      const pulse = 1 + Math.sin(time * 0.0012) * 0.03;
+
+      const halo = ctx.createRadialGradient(
+        moonX, moonY, moonRadius * 0.7,
+        moonX, moonY, moonRadius * 3.4 * pulse
+      );
+      halo.addColorStop(0, "rgba(255, 246, 214, 0.35)");
+      halo.addColorStop(0.45, "rgba(186, 210, 255, 0.10)");
+      halo.addColorStop(1, "rgba(186, 210, 255, 0)");
+
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, moonRadius * 3.4 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      const moonGrad = ctx.createRadialGradient(
+        moonX - moonRadius * 0.28,
+        moonY - moonRadius * 0.28,
+        moonRadius * 0.15,
+        moonX,
+        moonY,
+        moonRadius
+      );
+      moonGrad.addColorStop(0, "#fffdf5");
+      moonGrad.addColorStop(0.7, "#f4ebd0");
+      moonGrad.addColorStop(1, "#d8ccb0");
+
+      ctx.fillStyle = moonGrad;
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, moonRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      const craters = [
+        { dx: -0.28, dy: -0.1, r: 0.16 },
+        { dx: 0.18, dy: 0.22, r: 0.21 },
+        { dx: 0.26, dy: -0.24, r: 0.11 },
+        { dx: -0.06, dy: 0.34, r: 0.09 }
+      ];
+      ctx.fillStyle = "rgba(145, 134, 115, 0.22)";
+      for (const c of craters) {
+        ctx.beginPath();
+        ctx.arc(
+          moonX + c.dx * moonRadius,
+          moonY + c.dy * moonRadius,
+          c.r * moonRadius,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+    }
+
+    function drawStars(time) {
+      for (const s of stars) {
+        const alpha = Math.max(
+          0.08,
+          Math.min(1, s.baseAlpha + Math.sin(time * s.twinkleSpeed + s.phase) * 0.35)
+        );
+        ctx.fillStyle = `rgba(240, 246, 255, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function spawnShootingStar(customX, customY) {
+      const startX = customX ?? Math.random() * width * 0.85;
+      const startY = customY ?? Math.random() * height * 0.4;
+      const angle = Math.PI / 4 + (Math.random() - 0.5) * 0.22;
+      const speed = Math.random() * 7 + 9;
+
+      shootingStars.push({
+        x: startX,
+        y: startY,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        length: Math.random() * 110 + 90,
+        life: 0,
+        maxLife: Math.random() * 35 + 35
+      });
+    }
+
+    function updateAndDrawShootingStars() {
+      for (let i = shootingStars.length - 1; i >= 0; i--) {
+        const m = shootingStars[i];
+        m.x += m.vx;
+        m.y += m.vy;
+        m.life += 1;
+
+        const progress = m.life / m.maxLife;
+        const alpha = progress < 0.2 ? progress / 0.2 : Math.max(0, 1 - progress);
+
+        const speedMag = Math.hypot(m.vx, m.vy) || 1;
+        const tailX = m.x - (m.vx / speedMag) * m.length;
+        const tailY = m.y - (m.vy / speedMag) * m.length;
+
+        const grad = ctx.createLinearGradient(m.x, m.y, tailX, tailY);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${alpha.toFixed(3)})`);
+        grad.addColorStop(0.35, `rgba(175, 215, 255, ${(alpha * 0.55).toFixed(3)})`);
+        grad.addColorStop(1, "rgba(175, 215, 255, 0)");
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(tailX, tailY);
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (m.life >= m.maxLife || m.x > width + 200 || m.y > height + 200) {
+          shootingStars.splice(i, 1);
+        }
+      }
+    }
+
+    function animate(time) {
+      ctx.clearRect(0, 0, width, height);
+
+      drawStars(time);
+      drawMoon(time);
+
+      if (time - lastSpawnTime > 1200 + Math.random() * 1800) {
+        spawnShootingStar();
+        lastSpawnTime = time;
+      }
+
+      updateAndDrawShootingStars();
+      requestAnimationFrame(animate);
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      spawnShootingStar(e.clientX, e.clientY);
+      spawnShootingStar(e.clientX + 60, Math.max(0, e.clientY - 40));
+    });
+
+    window.addEventListener("resize", resize);
+    resize();
+    spawnShootingStar(width * 0.25, height * 0.15);
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
